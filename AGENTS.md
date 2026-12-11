@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Pac-Man MVP en Vanilla JS!!. Sin build, sin `package.json`, sin tests ni linter.
+Pac-Man MVP en Vanilla JS!!!!!!!!!. Sin build, sin `package.json`, sin tests ni linter.
 La UI, los comentarios y los nombres de estado están en español: mantenlo así.
 
 ## Ejecutar y verificar
