@@ -60,7 +60,7 @@ function loop() {
   if ( game.state === 'playing' ) {
     update( game );
     if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
-    else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
+    if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
   }
   draw( context, game, frame );
   requestAnimationFrame( loop );

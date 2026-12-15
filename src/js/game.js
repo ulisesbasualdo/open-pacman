@@ -12,6 +12,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const POWER_PELLET_SCORE = 50;
 const DIRECTION_ORDER = [ 'up', 'left', 'down', 'right' ];
 const PEN_TOP_ROW = 13;
 const PEN_BOTTOM_ROW = 15;
@@ -77,12 +78,18 @@ function canMove( grid, x, y, direction, actor ) {
   return !isWall( grid, targetX, targetY, actor );
 }
 
+/** Devuelve la columna envuelta si la fila es la del tunel. */
+function wrapX( x, y, width ) {
+  if ( y !== TUNNEL_ROW ) return x;
+  if ( x < 0 ) return x + width;
+  if ( x >= width ) return x - width;
+  return x;
+}
+
 /** Envuelve al actor al cruzar los bordes del tunel. */
 function wrapTunnel( actor, width ) {
-  if ( Math.round( actor.y ) === TUNNEL_ROW ) {
-    if ( actor.x < 0 ) actor.x += width;
-    else if ( actor.x >= width ) actor.x -= width;
-  }
+  if ( Math.round( actor.y ) !== TUNNEL_ROW ) return;
+  actor.x = wrapX( actor.x, TUNNEL_ROW, width );
 }
 
 /** Devuelve la celda transitable (no muro) mas cercana al objetivo; si ya es transitable, la misma. */
@@ -120,12 +127,8 @@ function bfsDistances( grid, target ) {
     const current = queue[ head++ ];
     for ( const direction of DIRECTION_ORDER ) {
       const delta = DIRECTIONS[ direction ];
-      let nextX = current.x + delta.x;
+      const nextX = wrapX( current.x + delta.x, current.y + delta.y, width );
       const nextY = current.y + delta.y;
-      if ( nextY === TUNNEL_ROW ) {
-        if ( nextX < 0 ) nextX += width;
-        else if ( nextX >= width ) nextX -= width;
-      }
       if ( nextY < 0 || nextY >= height || nextX < 0 || nextX >= width ) continue;
       if ( grid[ nextY ][ nextX ] === 1 ) continue;
       if ( distances[ nextY ][ nextX ] !== Infinity ) continue;
@@ -147,12 +150,8 @@ function stepToward( grid, x, y, currentDirection, distances ) {
   let bestDistance = Infinity;
   for ( const direction of choices ) {
     const delta = DIRECTIONS[ direction ];
-    let nextX = x + delta.x;
+    const nextX = wrapX( x + delta.x, y + delta.y, width );
     const nextY = y + delta.y;
-    if ( nextY === TUNNEL_ROW ) {
-      if ( nextX < 0 ) nextX += width;
-      else if ( nextX >= width ) nextX -= width;
-    }
     const nextDistance = distances[ nextY ] ? distances[ nextY ][ nextX ] : Infinity;
     if ( nextDistance < bestDistance ) {
       bestDistance = nextDistance;
@@ -162,27 +161,44 @@ function stepToward( grid, x, y, currentDirection, distances ) {
   return best;
 }
 
+/** Aplica el giro pendiente de Pac-Man si la direccion es transitable. */
+function applyPendingTurn( grid, pacman ) {
+  if ( !pacman.nextDirection ) return;
+  if ( !canMove( grid, pacman.x, pacman.y, pacman.nextDirection, 'pacman' ) ) return;
+  pacman.direction = pacman.nextDirection;
+  pacman.nextDirection = null;
+}
+
+/** Come el dot o el power pellet de la celda (x,y) y actualiza puntaje y dots restantes. */
+function eatAt( game, x, y ) {
+  const tile = game.grid[ y ][ x ];
+  if ( tile === 2 ) {
+    game.grid[ y ][ x ] = 0;
+    game.score += 10;
+    game.dotsRemaining--;
+    return;
+  }
+  if ( tile !== 4 ) return;
+  game.grid[ y ][ x ] = 0;
+  game.score += POWER_PELLET_SCORE;
+}
+
+/** Alinea a Pac-Man, aplica el giro pendiente y come; devuelve false si no puede avanzar. */
+function preparePacmanCell( game, pacman ) {
+  pacman.x = Math.round( pacman.x );
+  pacman.y = Math.round( pacman.y );
+  applyPendingTurn( game.grid, pacman );
+  eatAt( game, pacman.x, pacman.y );
+  return canMove( game.grid, pacman.x, pacman.y, pacman.direction, 'pacman' );
+}
+
 /** Mueve a Pac-Man, aplica el giro pendiente y come dots. */
 function movePacman( game ) {
   const pacman = game.pacman;
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  if ( aligned( pacman.x ) && aligned( pacman.y ) ) {
-    pacman.x = Math.round( pacman.x );
-    pacman.y = Math.round( pacman.y );
-
-    if ( pacman.nextDirection && canMove( grid, pacman.x, pacman.y, pacman.nextDirection, 'pacman' ) ) {
-      pacman.direction = pacman.nextDirection;
-      pacman.nextDirection = null;
-    }
-    if ( grid[ pacman.y ][ pacman.x ] === 2 ) {
-      grid[ pacman.y ][ pacman.x ] = 0;
-      game.score += 10;
-      game.dotsRemaining--;
-    }
-    if ( !canMove( grid, pacman.x, pacman.y, pacman.direction, 'pacman' ) ) return;
-  }
+  if ( aligned( pacman.x ) && aligned( pacman.y ) && !preparePacmanCell( game, pacman ) ) return;
 
   const delta = DIRECTIONS[ pacman.direction ];
   pacman.x += delta.x * pacman.speed;
@@ -225,15 +241,31 @@ function decideGhost( game, ghost ) {
   ghost.direction = stepToward( grid, ghost.x, ghost.y, ghost.direction, distances );
 }
 
+/** Invierte la direccion vertical del fantasma si toca el borde superior o inferior de la pen. */
+function flipDirectionInPen( ghost ) {
+  if ( ghost.direction === 'up' && ghost.y <= PEN_TOP_ROW ) {
+    ghost.direction = 'down';
+    return;
+  }
+  if ( ghost.direction === 'down' && ghost.y >= PEN_BOTTOM_ROW ) ghost.direction = 'up';
+}
+
 /** Rebota verticalmente al fantasma sin liberar entre las filas superior e inferior de la pen. */
 function bounceInPen( ghost ) {
   if ( aligned( ghost.y ) ) {
     ghost.y = Math.round( ghost.y );
-    if ( ghost.direction === 'up' && ghost.y <= PEN_TOP_ROW ) ghost.direction = 'down';
-    else if ( ghost.direction === 'down' && ghost.y >= PEN_BOTTOM_ROW ) ghost.direction = 'up';
+    flipDirectionInPen( ghost );
   }
   const delta = DIRECTIONS[ ghost.direction ];
   ghost.y += delta.y * ghost.speed;
+}
+
+/** Alinea al fantasma y decide su direccion; devuelve false si no puede avanzar. */
+function prepareGhostCell( game, ghost ) {
+  ghost.x = Math.round( ghost.x );
+  ghost.y = Math.round( ghost.y );
+  decideGhost( game, ghost );
+  return canMove( game.grid, ghost.x, ghost.y, ghost.direction, 'ghost' );
 }
 
 /** Mueve al fantasma un frame: rebota dentro de la pen si no fue liberado o avanza hacia su objetivo. */
@@ -246,12 +278,7 @@ function moveGhost( game, ghost ) {
     return;
   }
 
-  if ( aligned( ghost.x ) && aligned( ghost.y ) ) {
-    ghost.x = Math.round( ghost.x );
-    ghost.y = Math.round( ghost.y );
-    decideGhost( game, ghost );
-    if ( !canMove( grid, ghost.x, ghost.y, ghost.direction, 'ghost' ) ) return;
-  }
+  if ( aligned( ghost.x ) && aligned( ghost.y ) && !prepareGhostCell( game, ghost ) ) return;
 
   const delta = DIRECTIONS[ ghost.direction ];
   ghost.x += delta.x * ghost.speed;
@@ -305,15 +332,14 @@ function update( game ) {
   game.ghosts.forEach( ( ghost ) => moveGhost( game, ghost ) );
 
   for ( const ghost of game.ghosts ) {
-    if ( collides( game.pacman, ghost ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, ghost ) ) continue;
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
     }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
