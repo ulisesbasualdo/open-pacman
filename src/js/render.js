@@ -99,7 +99,8 @@ function drawPacman( context, pacman, frame ) {
 }
 
 /** Dibuja un fantasma con su color y ojos orientados segun su direccion. */
-function drawGhost( context, ghost, color ) {
+function drawGhost( context, ghost ) {
+  const color = ghost.color;
   const { centerX, centerY } = cellCenter( ghost.x, ghost.y );
   const radius = TILE / 2 - 1;
   const bottom = centerY + radius;
@@ -143,8 +144,6 @@ function drawHUD( context, game, width ) {
   context.fillText( 'VIDAS ' + game.lives, width * TILE - 8, 4 );
 }
 
-const GHOST_COLORS = [ '#ff0000', '#00ffff', '#ffb8ff', '#ffb852' ];
-
 /** Dibuja un frame completo: fondo, laberinto, dots, actores y HUD. */
 function draw( context, game, frame ) {
   const grid = game.grid;
@@ -158,7 +157,7 @@ function draw( context, game, frame ) {
   drawDoor( context, grid );
   drawDots( context, grid );
   drawPacman( context, game.pacman, frame );
-  game.ghosts.forEach( ( ghost, index ) => drawGhost( context, ghost, GHOST_COLORS[ index ] || '#ff0000' ) );
+  game.ghosts.forEach( ( ghost ) => drawGhost( context, ghost ) );
   drawHUD( context, game, width );
 }
 
