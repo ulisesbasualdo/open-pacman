@@ -80,6 +80,91 @@ function wrapTunnel( a, width ) {
   }
 }
 
+// Orden de desempate al elegir direccion: arriba, izquierda, abajo, derecha.
+const DIR_ORDER = [ 'up', 'left', 'down', 'right' ];
+
+// Celda transitable (no muro) mas cercana a (tx, ty). Si ya es transitable,
+// la devuelve tal cual. Se usa para recortar objetivos fuera de la grilla.
+function nearestOpen( grid, tx, ty ) {
+  const H = grid.length;
+  const W = grid[ 0 ].length;
+  if ( ty >= 0 && ty < H && tx >= 0 && tx < W && grid[ ty ][ tx ] !== 1 ) {
+    return { x: tx, y: ty };
+  }
+  let best = { x: 0, y: 0 };
+  let bestDist = Infinity;
+  for ( let y = 0; y < H; y++ ) {
+    for ( let x = 0; x < W; x++ ) {
+      if ( grid[ y ][ x ] === 1 ) continue;
+      const d = Math.abs( x - tx ) + Math.abs( y - ty );
+      if ( d < bestDist ) {
+        bestDist = d;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+// Distancias del camino mas corto (en pasos) desde cada celda transitable
+// hasta el objetivo, por BFS. Devuelve una matriz HxW con Infinity en muros.
+// Respeta el tunel (TUNNEL_ROW) y la puerta de la pen (transitable para fantasmas).
+function bfsDistances( grid, target ) {
+  const H = grid.length;
+  const W = grid[ 0 ].length;
+  const dist = grid.map( ( row ) => row.map( () => Infinity ) );
+  const start = nearestOpen( grid, target.x, target.y );
+  dist[ start.y ][ start.x ] = 0;
+  const queue = [ start ];
+  let head = 0;
+  while ( head < queue.length ) {
+    const cur = queue[ head++ ];
+    for ( const dir of DIR_ORDER ) {
+      const d = DIRS[ dir ];
+      let nx = cur.x + d.x;
+      const ny = cur.y + d.y;
+      if ( ny === TUNNEL_ROW ) {
+        if ( nx < 0 ) nx += W;
+        else if ( nx >= W ) nx -= W;
+      }
+      if ( ny < 0 || ny >= H || nx < 0 || nx >= W ) continue;
+      if ( grid[ ny ][ nx ] === 1 ) continue;
+      if ( dist[ ny ][ nx ] !== Infinity ) continue;
+      dist[ ny ][ nx ] = dist[ cur.y ][ cur.x ] + 1;
+      queue.push( { x: nx, y: ny } );
+    }
+  }
+  return dist;
+}
+
+// Elige la direccion que mas acerca al fantasma a su objetivo segun dist.
+// No cambia de sentido salvo que sea un callejon sin salida.
+// Empata en el orden de DIR_ORDER.
+function stepToward( grid, x, y, curDir, dist ) {
+  const W = grid[ 0 ].length;
+  const options = DIR_ORDER.filter(
+    ( dir ) => dir !== OPPOSITE[ curDir ] && canMove( grid, x, y, dir, 'ghost' )
+  );
+  const choices = options.length ? options : [ OPPOSITE[ curDir ] ];
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = x + d.x;
+    const ny = y + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += W;
+      else if ( nx >= W ) nx -= W;
+    }
+    const dd = dist[ ny ] ? dist[ ny ][ nx ] : Infinity;
+    if ( dd < bestDist ) {
+      bestDist = dd;
+      best = dir;
+    }
+  }
+  return best;
+}
+
 function movePacman( game ) {
   const p = game.pacman;
   const grid = game.grid;
