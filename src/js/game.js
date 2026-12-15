@@ -195,35 +195,39 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+// Celda objetivo de cada personalidad (en celdas, no pixeles).
+function targetOf( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const pd = DIRS[ p.dir ] || { x: 0, y: 0 };
+
+  if ( g.kind === 'chaser' ) {
+    // Blinky: persecucion directa a la celda de Pac-Man.
+    return { x: px, y: py };
+  }
+  if ( g.kind === 'ambusher' ) {
+    // Pinky: 4 celdas delante de Pac-Man segun su direccion.
+    return { x: px + pd.x * 4, y: py + pd.y * 4 };
+  }
+  if ( g.kind === 'flanker' ) {
+    // Inky: 2 * (Pac-Man + 2*dir) - Blinky.
+    const b = game.ghosts.find( ( o ) => o.kind === 'chaser' );
+    const bx = b ? Math.round( b.x ) : px;
+    const by = b ? Math.round( b.y ) : py;
+    return { x: 2 * ( px + pd.x * 2 ) - bx, y: 2 * ( py + pd.y * 2 ) - by };
+  }
+  // Clyde (scatter): persigue si esta lejos; si no, esquina inferior-izquierda.
+  const gx = Math.round( g.x );
+  const gy = Math.round( g.y );
+  const dist = Math.abs( gx - px ) + Math.abs( gy - py );
+  return dist > 8 ? { x: px, y: py } : { x: 1, y: 29 };
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
-  const p = game.pacman;
-
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
-
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
-  }
+  const dist = bfsDistances( grid, targetOf( game, g ) );
+  g.dir = stepToward( grid, g.x, g.y, g.dir, dist );
 }
 
 function moveGhost( game, g ) {
