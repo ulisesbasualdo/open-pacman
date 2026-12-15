@@ -1,8 +1,8 @@
 // game.js
 // Estado y reglas. Depende de globals de maze.js: MAZE, TUNNEL_ROW,
-// PACMAN_START, GHOST_STARTS.
+// PACMAN_START, GHOST_STARTS, GHOST_RELEASE_INTERVAL.
 
-const DIRS = {
+const DIRECTIONS = {
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
   up: { x: 0, y: -1 },
@@ -12,175 +12,300 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const DIRECTION_ORDER = [ 'up', 'left', 'down', 'right' ];
+const PEN_TOP_ROW = 13;
+const PEN_BOTTOM_ROW = 15;
 
-// Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
-// dots sin destruir el original, y reiniciar.
+/** Crea una partida nueva; la celda de inicio de Pac-Man arranca sin dot y los fantasmas sin liberar. */
 function createGame() {
   const grid = MAZE.map( ( row ) => row.slice() );
-  // La celda de inicio de Pacman arranca sin dot.
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) for ( const value of row ) if ( value === 2 ) dots++;
 
   return {
     state: 'start',
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    ticks: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
       y: PACMAN_START.y,
-      dir: 'left',
-      nextDir: null,
+      direction: 'left',
+      nextDirection: null,
       speed: PACMAN_SPEED,
     },
-    ghosts: GHOST_STARTS.map( ( g ) => ( {
-      x: g.x,
-      y: g.y,
-      dir: 'up',
+    ghosts: GHOST_STARTS.map( ( ghostStart, index ) => ( {
+      x: ghostStart.x,
+      y: ghostStart.y,
+      direction: 'up',
       speed: GHOST_SPEED,
-      kind: g.kind,
+      kind: ghostStart.kind,
+      name: ghostStart.name,
+      color: ghostStart.color,
+      released: false,
+      releaseAt: index * GHOST_RELEASE_INTERVAL,
     } ) ),
   };
 }
 
-function aligned( v ) {
-  return Math.abs( v - Math.round( v ) ) < 1e-3;
+/** Indica si un valor esta alineado a una celda entera (tolerancia 1e-3). */
+function aligned( value ) {
+  return Math.abs( value - Math.round( value ) ) < 1e-3;
 }
 
-// Una celda es muro para el actor dado?
-//   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
+/** Indica si la celda (x,y) bloquea al actor: pared para ambos, puerta solo para pacman. */
 function isWall( grid, x, y, actor ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
-  const v = grid[ y ][ x ];
-  if ( v === 1 ) return true;
-  if ( v === 3 && actor === 'pacman' ) return true;
+  const tile = grid[ y ][ x ];
+  if ( tile === 1 ) return true;
+  if ( tile === 3 && actor === 'pacman' ) return true;
   return false;
 }
 
-// Puede el actor avanzar desde (x,y) en la direccion dir?
-function canMove( grid, x, y, dir, actor ) {
-  const d = DIRS[ dir ];
-  if ( !d ) return false;
-  const tx = x + d.x;
-  const ty = y + d.y;
-  // Tunel: salir por un borde en la fila del tunel siempre es valido.
-  if ( ty === TUNNEL_ROW && ( tx < 0 || tx >= grid[ 0 ].length ) ) return true;
-  return !isWall( grid, tx, ty, actor );
+/** Indica si el actor puede avanzar desde (x,y) en la direccion dada. */
+function canMove( grid, x, y, direction, actor ) {
+  const delta = DIRECTIONS[ direction ];
+  if ( !delta ) return false;
+  const targetX = x + delta.x;
+  const targetY = y + delta.y;
+  if ( targetY === TUNNEL_ROW && ( targetX < 0 || targetX >= grid[ 0 ].length ) ) return true;
+  return !isWall( grid, targetX, targetY, actor );
 }
 
-function wrapTunnel( a, width ) {
-  if ( Math.round( a.y ) === TUNNEL_ROW ) {
-    if ( a.x < 0 ) a.x += width;
-    else if ( a.x >= width ) a.x -= width;
+/** Envuelve al actor al cruzar los bordes del tunel. */
+function wrapTunnel( actor, width ) {
+  if ( Math.round( actor.y ) === TUNNEL_ROW ) {
+    if ( actor.x < 0 ) actor.x += width;
+    else if ( actor.x >= width ) actor.x -= width;
   }
 }
 
+/** Devuelve la celda transitable (no muro) mas cercana al objetivo; si ya es transitable, la misma. */
+function nearestOpen( grid, targetX, targetY ) {
+  const height = grid.length;
+  const width = grid[ 0 ].length;
+  if ( targetY >= 0 && targetY < height && targetX >= 0 && targetX < width && grid[ targetY ][ targetX ] !== 1 ) {
+    return { x: targetX, y: targetY };
+  }
+  let best = { x: 0, y: 0 };
+  let bestDistance = Infinity;
+  for ( let y = 0; y < height; y++ ) {
+    for ( let x = 0; x < width; x++ ) {
+      if ( grid[ y ][ x ] === 1 ) continue;
+      const distance = Math.abs( x - targetX ) + Math.abs( y - targetY );
+      if ( distance < bestDistance ) {
+        bestDistance = distance;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+/** Devuelve una matriz con la distancia de camino mas corto desde cada celda transitable hasta el objetivo (Infinity en muros). */
+function bfsDistances( grid, target ) {
+  const height = grid.length;
+  const width = grid[ 0 ].length;
+  const distances = grid.map( ( row ) => row.map( () => Infinity ) );
+  const start = nearestOpen( grid, target.x, target.y );
+  distances[ start.y ][ start.x ] = 0;
+  const queue = [ start ];
+  let head = 0;
+  while ( head < queue.length ) {
+    const current = queue[ head++ ];
+    for ( const direction of DIRECTION_ORDER ) {
+      const delta = DIRECTIONS[ direction ];
+      let nextX = current.x + delta.x;
+      const nextY = current.y + delta.y;
+      if ( nextY === TUNNEL_ROW ) {
+        if ( nextX < 0 ) nextX += width;
+        else if ( nextX >= width ) nextX -= width;
+      }
+      if ( nextY < 0 || nextY >= height || nextX < 0 || nextX >= width ) continue;
+      if ( grid[ nextY ][ nextX ] === 1 ) continue;
+      if ( distances[ nextY ][ nextX ] !== Infinity ) continue;
+      distances[ nextY ][ nextX ] = distances[ current.y ][ current.x ] + 1;
+      queue.push( { x: nextX, y: nextY } );
+    }
+  }
+  return distances;
+}
+
+/** Elige la direccion que mas acerca al fantasma a su objetivo segun las distancias; solo da media vuelta en callejon. */
+function stepToward( grid, x, y, currentDirection, distances ) {
+  const width = grid[ 0 ].length;
+  const options = DIRECTION_ORDER.filter(
+    ( direction ) => direction !== OPPOSITE[ currentDirection ] && canMove( grid, x, y, direction, 'ghost' )
+  );
+  const choices = options.length ? options : [ OPPOSITE[ currentDirection ] ];
+  let best = choices[ 0 ];
+  let bestDistance = Infinity;
+  for ( const direction of choices ) {
+    const delta = DIRECTIONS[ direction ];
+    let nextX = x + delta.x;
+    const nextY = y + delta.y;
+    if ( nextY === TUNNEL_ROW ) {
+      if ( nextX < 0 ) nextX += width;
+      else if ( nextX >= width ) nextX -= width;
+    }
+    const nextDistance = distances[ nextY ] ? distances[ nextY ][ nextX ] : Infinity;
+    if ( nextDistance < bestDistance ) {
+      bestDistance = nextDistance;
+      best = direction;
+    }
+  }
+  return best;
+}
+
+/** Mueve a Pac-Man, aplica el giro pendiente y come dots. */
 function movePacman( game ) {
-  const p = game.pacman;
+  const pacman = game.pacman;
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  if ( aligned( p.x ) && aligned( p.y ) ) {
-    p.x = Math.round( p.x );
-    p.y = Math.round( p.y );
+  if ( aligned( pacman.x ) && aligned( pacman.y ) ) {
+    pacman.x = Math.round( pacman.x );
+    pacman.y = Math.round( pacman.y );
 
-    // Aplicar giro pendiente si es posible.
-    if ( p.nextDir && canMove( grid, p.x, p.y, p.nextDir, 'pacman' ) ) {
-      p.dir = p.nextDir;
-      p.nextDir = null;
+    if ( pacman.nextDirection && canMove( grid, pacman.x, pacman.y, pacman.nextDirection, 'pacman' ) ) {
+      pacman.direction = pacman.nextDirection;
+      pacman.nextDirection = null;
     }
-    // Comer dot.
-    if ( grid[ p.y ][ p.x ] === 2 ) {
-      grid[ p.y ][ p.x ] = 0;
+    if ( grid[ pacman.y ][ pacman.x ] === 2 ) {
+      grid[ pacman.y ][ pacman.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
     }
-    // Si no puede seguir, se detiene en la celda.
-    if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
+    if ( !canMove( grid, pacman.x, pacman.y, pacman.direction, 'pacman' ) ) return;
   }
 
-  const d = DIRS[ p.dir ];
-  p.x += d.x * p.speed;
-  p.y += d.y * p.speed;
-  wrapTunnel( p, width );
+  const delta = DIRECTIONS[ pacman.direction ];
+  pacman.x += delta.x * pacman.speed;
+  pacman.y += delta.y * pacman.speed;
+  wrapTunnel( pacman, width );
 }
 
-function decideGhost( game, g ) {
+/** Devuelve la celda objetivo del fantasma segun su personalidad. */
+function targetOf( game, ghost ) {
+  const pacman = game.pacman;
+  const pacmanX = Math.round( pacman.x );
+  const pacmanY = Math.round( pacman.y );
+  const pacmanDirection = DIRECTIONS[ pacman.direction ] || { x: 0, y: 0 };
+
+  if ( ghost.kind === 'chaser' ) {
+    return { x: pacmanX, y: pacmanY };
+  }
+  if ( ghost.kind === 'ambusher' ) {
+    return { x: pacmanX + pacmanDirection.x * 4, y: pacmanY + pacmanDirection.y * 4 };
+  }
+  if ( ghost.kind === 'flanker' ) {
+    const blinky = game.ghosts.find( ( other ) => other.kind === 'chaser' );
+    const blinkyX = blinky ? Math.round( blinky.x ) : pacmanX;
+    const blinkyY = blinky ? Math.round( blinky.y ) : pacmanY;
+    return {
+      x: 2 * ( pacmanX + pacmanDirection.x * 2 ) - blinkyX,
+      y: 2 * ( pacmanY + pacmanDirection.y * 2 ) - blinkyY,
+    };
+  }
+  const ghostX = Math.round( ghost.x );
+  const ghostY = Math.round( ghost.y );
+  const distance = Math.abs( ghostX - pacmanX ) + Math.abs( ghostY - pacmanY );
+  return distance > 8 ? { x: pacmanX, y: pacmanY } : { x: 1, y: 29 };
+}
+
+/** Elige la nueva direccion del fantasma hacia su objetivo. */
+function decideGhost( game, ghost ) {
   const grid = game.grid;
-  const p = game.pacman;
-
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
-
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
-  }
+  const distances = bfsDistances( grid, targetOf( game, ghost ) );
+  ghost.direction = stepToward( grid, ghost.x, ghost.y, ghost.direction, distances );
 }
 
-function moveGhost( game, g ) {
+/** Rebota verticalmente al fantasma sin liberar entre las filas superior e inferior de la pen. */
+function bounceInPen( ghost ) {
+  if ( aligned( ghost.y ) ) {
+    ghost.y = Math.round( ghost.y );
+    if ( ghost.direction === 'up' && ghost.y <= PEN_TOP_ROW ) ghost.direction = 'down';
+    else if ( ghost.direction === 'down' && ghost.y >= PEN_BOTTOM_ROW ) ghost.direction = 'up';
+  }
+  const delta = DIRECTIONS[ ghost.direction ];
+  ghost.y += delta.y * ghost.speed;
+}
+
+/** Mueve al fantasma un frame: rebota dentro de la pen si no fue liberado o avanza hacia su objetivo. */
+function moveGhost( game, ghost ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  if ( aligned( g.x ) && aligned( g.y ) ) {
-    g.x = Math.round( g.x );
-    g.y = Math.round( g.y );
-    decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+  if ( !ghost.released ) {
+    bounceInPen( ghost );
+    return;
   }
 
-  const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
-  wrapTunnel( g, width );
+  if ( aligned( ghost.x ) && aligned( ghost.y ) ) {
+    ghost.x = Math.round( ghost.x );
+    ghost.y = Math.round( ghost.y );
+    decideGhost( game, ghost );
+    if ( !canMove( grid, ghost.x, ghost.y, ghost.direction, 'ghost' ) ) return;
+  }
+
+  const delta = DIRECTIONS[ ghost.direction ];
+  ghost.x += delta.x * ghost.speed;
+  ghost.y += delta.y * ghost.speed;
+  wrapTunnel( ghost, width );
 }
 
-function resetPositions( game ) {
-  const p = game.pacman;
-  p.x = PACMAN_START.x;
-  p.y = PACMAN_START.y;
-  p.dir = 'left';
-  p.nextDir = null;
-  game.ghosts.forEach( ( g, i ) => {
-    g.x = GHOST_STARTS[ i ].x;
-    g.y = GHOST_STARTS[ i ].y;
-    g.dir = 'up';
+/** Devuelve a Pac-Man a su celda inicial mirando a la izquierda. */
+function resetPacman( pacman ) {
+  pacman.x = PACMAN_START.x;
+  pacman.y = PACMAN_START.y;
+  pacman.direction = 'left';
+  pacman.nextDirection = null;
+}
+
+/** Devuelve a los fantasmas a la pen, sin liberar y con su tick de salida recalculado. */
+function resetGhosts( game ) {
+  game.ghosts.forEach( ( ghost, index ) => {
+    ghost.x = GHOST_STARTS[ index ].x;
+    ghost.y = GHOST_STARTS[ index ].y;
+    ghost.direction = 'up';
+    ghost.released = false;
+    ghost.releaseAt = index * GHOST_RELEASE_INTERVAL;
   } );
 }
 
-function collides( a, b ) {
-  return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
+/** Reinicia posiciones y salida escalonada tras perder una vida. */
+function resetPositions( game ) {
+  resetPacman( game.pacman );
+  resetGhosts( game );
+  game.ticks = 0;
 }
 
-function update( game ) {
-  movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+/** Indica si dos actores ocupan la misma celda. */
+function collides( first, second ) {
+  return Math.abs( first.x - second.x ) < 0.5 && Math.abs( first.y - second.y ) < 0.5;
+}
 
-  for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
+/** Marca como liberados a los fantasmas cuyo tick de salida ya se alcanzo. */
+function releaseGhosts( game ) {
+  for ( const ghost of game.ghosts ) {
+    if ( !ghost.released && game.ticks >= ghost.releaseAt ) ghost.released = true;
+  }
+}
+
+/** Avanza un frame de juego: liberacion, movimiento, colisiones y estado de victoria o derrota. */
+function update( game ) {
+  game.ticks++;
+  releaseGhosts( game );
+  movePacman( game );
+  game.ghosts.forEach( ( ghost ) => moveGhost( game, ghost ) );
+
+  for ( const ghost of game.ghosts ) {
+    if ( collides( game.pacman, ghost ) ) {
       game.lives--;
       if ( game.lives <= 0 ) {
         game.state = 'lost';
@@ -196,4 +321,4 @@ function update( game ) {
 
 window.createGame = createGame;
 window.update = update;
-window.DIRS = DIRS;
+window.DIRECTIONS = DIRECTIONS;
