@@ -52,11 +52,15 @@ const MAZE = MAZE_STR.map( ( row ) => row.split( '' ).map( parseTile ) );
 const TUNNEL_ROW = 14;
 const PACMAN_START = { x: 13, y: 23 };
 const GHOST_STARTS = [
-  { x: 13, y: 14, kind: 'hunter' }, // dentro de la pen
-  { x: 14, y: 14, kind: 'random' }, // dentro de la pen
+  { name: 'Blinky', kind: 'chaser',   color: '#ff0000', x: 13, y: 14 }, // dentro de la pen
+  { name: 'Pinky',  kind: 'ambusher', color: '#ffb8ff', x: 14, y: 14 }, // dentro de la pen
+  { name: 'Inky',   kind: 'flanker',  color: '#00ffff', x: 13, y: 15 }, // dentro de la pen
+  { name: 'Clyde',  kind: 'scatter',  color: '#ffb852', x: 14, y: 15 }, // dentro de la pen
 ];
+const GHOST_RELEASE_INTERVAL = 90; // frames (~1.5s a 60fps)
 
 window.MAZE = MAZE;
 window.TUNNEL_ROW = TUNNEL_ROW;
 window.PACMAN_START = PACMAN_START;
 window.GHOST_STARTS = GHOST_STARTS;
+window.GHOST_RELEASE_INTERVAL = GHOST_RELEASE_INTERVAL;
