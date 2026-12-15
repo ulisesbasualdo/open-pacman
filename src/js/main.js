@@ -45,6 +45,15 @@ function startGame() {
 
 if ( actionButton ) actionButton.addEventListener( 'click', startGame );
 
+/** Inicia o reinicia la partida con Enter o Espacio cuando no esta en curso. */
+function handleStartKey( event ) {
+  if ( event.key !== 'Enter' && event.key !== ' ' ) return;
+  event.preventDefault();
+  if ( game.state !== 'playing' ) startGame();
+}
+
+document.addEventListener( 'keydown', handleStartKey );
+
 /** Avanza el juego y redibuja en cada frame; muestra overlay al ganar o perder. */
 function loop() {
   frame++;
