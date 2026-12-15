@@ -6,160 +6,160 @@ const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
 
+/** Devuelve el centro en pixeles de la celda (x,y). */
 function cellCenter( x, y ) {
-  return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
+  return { centerX: x * TILE + TILE / 2, centerY: y * TILE + TILE / 2 };
 }
 
-// Paredes estilo arcade: lineas finas redondeadas que conectan los centros
-// de celdas-pared adyacentes. Produce el trazado continuo del original.
-function drawWalls( ctx, grid ) {
-  const H = grid.length;
-  const W = grid[ 0 ].length;
-  ctx.strokeStyle = WALL_COLOR;
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for ( let y = 0; y < H; y++ ) {
-    for ( let x = 0; x < W; x++ ) {
+/** Dibuja las paredes como lineas que conectan centros de celdas-pared adyacentes. */
+function drawWalls( context, grid ) {
+  const height = grid.length;
+  const width = grid[ 0 ].length;
+  context.strokeStyle = WALL_COLOR;
+  context.lineWidth = 2.5;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.beginPath();
+  for ( let y = 0; y < height; y++ ) {
+    for ( let x = 0; x < width; x++ ) {
       if ( grid[ y ][ x ] !== 1 ) continue;
-      const { cx, cy } = cellCenter( x, y );
-      // Conectar solo hacia derecha y abajo evita trazos duplicados.
-      if ( x + 1 < W && grid[ y ][ x + 1 ] === 1 ) {
-        ctx.moveTo( cx, cy );
-        ctx.lineTo( cx + TILE, cy );
+      const { centerX, centerY } = cellCenter( x, y );
+      if ( x + 1 < width && grid[ y ][ x + 1 ] === 1 ) {
+        context.moveTo( centerX, centerY );
+        context.lineTo( centerX + TILE, centerY );
       }
-      if ( y + 1 < H && grid[ y + 1 ][ x ] === 1 ) {
-        ctx.moveTo( cx, cy );
-        ctx.lineTo( cx, cy + TILE );
+      if ( y + 1 < height && grid[ y + 1 ][ x ] === 1 ) {
+        context.moveTo( centerX, centerY );
+        context.lineTo( centerX, centerY + TILE );
       }
-      // Celda-pared aislada (sin vecino): punto corto para que se vea.
-      const lone =
-        ( x + 1 >= W || grid[ y ][ x + 1 ] !== 1 ) &&
+      const isolated =
+        ( x + 1 >= width || grid[ y ][ x + 1 ] !== 1 ) &&
         ( x - 1 < 0 || grid[ y ][ x - 1 ] !== 1 ) &&
-        ( y + 1 >= H || grid[ y + 1 ][ x ] !== 1 ) &&
+        ( y + 1 >= height || grid[ y + 1 ][ x ] !== 1 ) &&
         ( y - 1 < 0 || grid[ y - 1 ][ x ] !== 1 );
-      if ( lone ) {
-        ctx.moveTo( cx - 3, cy );
-        ctx.lineTo( cx + 3, cy );
+      if ( isolated ) {
+        context.moveTo( centerX - 3, centerY );
+        context.lineTo( centerX + 3, centerY );
       }
     }
   }
-  ctx.stroke();
+  context.stroke();
 }
 
-function drawDoor( ctx, grid ) {
-  const H = grid.length;
-  const W = grid[ 0 ].length;
-  ctx.strokeStyle = DOOR_COLOR;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for ( let y = 0; y < H; y++ ) {
-    for ( let x = 0; x < W; x++ ) {
+/** Dibuja la puerta de la pen como una linea horizontal por celda. */
+function drawDoor( context, grid ) {
+  const height = grid.length;
+  const width = grid[ 0 ].length;
+  context.strokeStyle = DOOR_COLOR;
+  context.lineWidth = 3;
+  context.beginPath();
+  for ( let y = 0; y < height; y++ ) {
+    for ( let x = 0; x < width; x++ ) {
       if ( grid[ y ][ x ] !== 3 ) continue;
-      const px = x * TILE;
-      const py = y * TILE + TILE / 2;
-      ctx.moveTo( px, py );
-      ctx.lineTo( px + TILE, py );
+      const pixelX = x * TILE;
+      const pixelY = y * TILE + TILE / 2;
+      context.moveTo( pixelX, pixelY );
+      context.lineTo( pixelX + TILE, pixelY );
     }
   }
-  ctx.stroke();
+  context.stroke();
 }
 
-function drawDots( ctx, grid ) {
-  ctx.fillStyle = DOT_COLOR;
+/** Dibuja los dots que quedan en la grilla. */
+function drawDots( context, grid ) {
+  context.fillStyle = DOT_COLOR;
   for ( let y = 0; y < grid.length; y++ ) {
     for ( let x = 0; x < grid[ 0 ].length; x++ ) {
       if ( grid[ y ][ x ] !== 2 ) continue;
-      const { cx, cy } = cellCenter( x, y );
-      ctx.beginPath();
-      ctx.arc( cx, cy, 2.5, 0, Math.PI * 2 );
-      ctx.fill();
+      const { centerX, centerY } = cellCenter( x, y );
+      context.beginPath();
+      context.arc( centerX, centerY, 2.5, 0, Math.PI * 2 );
+      context.fill();
     }
   }
 }
 
-function drawPacman( ctx, p, frame ) {
-  const { cx, cy } = cellCenter( p.x, p.y );
-  let rot = 0;
-  if ( p.dir === 'right' ) rot = 0;
-  else if ( p.dir === 'down' ) rot = Math.PI / 2;
-  else if ( p.dir === 'left' ) rot = Math.PI;
-  else if ( p.dir === 'up' ) rot = -Math.PI / 2;
+/** Dibuja a Pac-Man con la boca animada y orientada segun su direccion. */
+function drawPacman( context, pacman, frame ) {
+  const { centerX, centerY } = cellCenter( pacman.x, pacman.y );
+  let rotation = 0;
+  if ( pacman.direction === 'right' ) rotation = 0;
+  else if ( pacman.direction === 'down' ) rotation = Math.PI / 2;
+  else if ( pacman.direction === 'left' ) rotation = Math.PI;
+  else if ( pacman.direction === 'up' ) rotation = -Math.PI / 2;
 
-  // Boca animada: abre/cierra con el frame.
   const open = ( Math.sin( frame * 0.3 ) * 0.5 + 0.5 ) * 0.28 + 0.02;
 
-  ctx.fillStyle = '#ffff00';
-  ctx.beginPath();
-  ctx.moveTo( cx, cy );
-  ctx.arc( cx, cy, TILE / 2 - 1, rot + open * Math.PI, rot - open * Math.PI );
-  ctx.closePath();
-  ctx.fill();
+  context.fillStyle = '#ffff00';
+  context.beginPath();
+  context.moveTo( centerX, centerY );
+  context.arc( centerX, centerY, TILE / 2 - 1, rotation + open * Math.PI, rotation - open * Math.PI );
+  context.closePath();
+  context.fill();
 }
 
-function drawGhost( ctx, g, color ) {
-  const { cx, cy } = cellCenter( g.x, g.y );
-  const r = TILE / 2 - 1;
-  const top = cy - r;
-  const bottom = cy + r;
-  const left = cx - r;
-  const right = cx + r;
+/** Dibuja un fantasma con su color y ojos orientados segun su direccion. */
+function drawGhost( context, ghost, color ) {
+  const { centerX, centerY } = cellCenter( ghost.x, ghost.y );
+  const radius = TILE / 2 - 1;
+  const bottom = centerY + radius;
+  const left = centerX - radius;
+  const right = centerX + radius;
 
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
-  ctx.lineTo( right, bottom );
-  // falda ondulada (3 picos)
-  ctx.lineTo( right - r * 0.66, bottom - 4 );
-  ctx.lineTo( cx, bottom );
-  ctx.lineTo( left + r * 0.66, bottom - 4 );
-  ctx.lineTo( left, bottom );
-  ctx.closePath();
-  ctx.fill();
+  context.fillStyle = color;
+  context.beginPath();
+  context.arc( centerX, centerY - 1, radius, Math.PI, 0, false );
+  context.lineTo( right, bottom );
+  context.lineTo( right - radius * 0.66, bottom - 4 );
+  context.lineTo( centerX, bottom );
+  context.lineTo( left + radius * 0.66, bottom - 4 );
+  context.lineTo( left, bottom );
+  context.closePath();
+  context.fill();
 
-  // ojos mirando segun direccion
-  const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
-  const ex = dir.x * 1.6;
-  const ey = dir.y * 1.6;
-  for ( const off of [ -3.5, 3.5 ] ) {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc( cx + off, cy - 1, 3, 0, Math.PI * 2 );
-    ctx.fill();
-    ctx.fillStyle = '#0000bb';
-    ctx.beginPath();
-    ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
-    ctx.fill();
+  const direction = DIRECTIONS[ ghost.direction ] || { x: 0, y: 0 };
+  const eyeOffsetX = direction.x * 1.6;
+  const eyeOffsetY = direction.y * 1.6;
+  for ( const offset of [ -3.5, 3.5 ] ) {
+    context.fillStyle = '#fff';
+    context.beginPath();
+    context.arc( centerX + offset, centerY - 1, 3, 0, Math.PI * 2 );
+    context.fill();
+    context.fillStyle = '#0000bb';
+    context.beginPath();
+    context.arc( centerX + offset + eyeOffsetX, centerY - 1 + eyeOffsetY, 1.5, 0, Math.PI * 2 );
+    context.fill();
   }
 }
 
-function drawHUD( ctx, game, W ) {
-  ctx.fillStyle = '#fff';
-  ctx.font = '14px "Courier New", monospace';
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.fillText( 'SCORE ' + game.score, 8, 4 );
-  ctx.textAlign = 'right';
-  ctx.fillText( 'VIDAS ' + game.lives, W * TILE - 8, 4 );
+/** Dibuja el marcador de puntaje y vidas sobre la fila superior. */
+function drawHUD( context, game, width ) {
+  context.fillStyle = '#fff';
+  context.font = '14px "Courier New", monospace';
+  context.textBaseline = 'top';
+  context.textAlign = 'left';
+  context.fillText( 'SCORE ' + game.score, 8, 4 );
+  context.textAlign = 'right';
+  context.fillText( 'VIDAS ' + game.lives, width * TILE - 8, 4 );
 }
 
 const GHOST_COLORS = [ '#ff0000', '#00ffff', '#ffb8ff', '#ffb852' ];
 
-function draw( ctx, game, frame ) {
+/** Dibuja un frame completo: fondo, laberinto, dots, actores y HUD. */
+function draw( context, game, frame ) {
   const grid = game.grid;
-  const W = grid[ 0 ].length;
-  const H = grid.length;
+  const width = grid[ 0 ].length;
+  const height = grid.length;
 
-  ctx.fillStyle = '#000';
-  ctx.fillRect( 0, 0, W * TILE, H * TILE );
+  context.fillStyle = '#000';
+  context.fillRect( 0, 0, width * TILE, height * TILE );
 
-  drawWalls( ctx, grid );
-  drawDoor( ctx, grid );
-  drawDots( ctx, grid );
-  drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g, i ) => drawGhost( ctx, g, GHOST_COLORS[ i ] || '#ff0000' ) );
-  drawHUD( ctx, game, W );
+  drawWalls( context, grid );
+  drawDoor( context, grid );
+  drawDots( context, grid );
+  drawPacman( context, game.pacman, frame );
+  game.ghosts.forEach( ( ghost, index ) => drawGhost( context, ghost, GHOST_COLORS[ index ] || '#ff0000' ) );
+  drawHUD( context, game, width );
 }
 
 window.draw = draw;

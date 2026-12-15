@@ -13,10 +13,10 @@ La UI, los comentarios y los nombres de estado están en español: mantenlo así
 
 - Orden de carga fijo en `src/index.html`: `maze.js` → `game.js` → `render.js` → `main.js`.
   Dependen entre sí por globals colgados de `window` (`MAZE`, `createGame`, `update`, `draw`,
-  `DIRS`, `TUNNEL_ROW`, `PACMAN_START`, `GHOST_STARTS`).
+  `DIRECTIONS`, `TUNNEL_ROW`, `PACMAN_START`, `GHOST_STARTS`, `GHOST_RELEASE_INTERVAL`).
 - Si agregas un JS nuevo, añade su `<script>` en ese orden. No uses `import/export` ni
   `type="module"` sin migrar todos los archivos a la vez.
-- `maze.js`: solo datos. `MAZE_STR` (31 strings de 28 chars) se parsea a `MAZE`, que nunca se muta.
+- `maze.js`: solo datos. `MAZE_STRING` (31 strings de 28 chars) se parsea a `MAZE`, que nunca se muta.
 - `game.js`: estado y reglas. Cada partida copia `MAZE` a `game.grid` (`slice()` por fila).
 - `render.js`: dibuja `game.grid` (no `MAZE`) para reflejar los dots comidos.
 - `main.js`: bucle `requestAnimationFrame`, teclado, overlay y máquina de estados
@@ -33,6 +33,14 @@ La UI, los comentarios y los nombres de estado están en español: mantenlo así
 - `aligned()` tolera 1e-3. No redondees posiciones fuera de esos puntos de alineación.
 - Túnel en `TUNNEL_ROW` (14): los bordes se envuelven en `canMove`/`wrapTunnel`.
 - El HUD se dibuja sobre el canvas en la fila superior (que ya es borde/pared).
+
+## Reglas de código
+
+- No usar abreviaturas en nombres de funciones, parámetros ni variables
+  (`direction` en vez de `dir`, `distance` en vez de `dist`, `context` en vez de `ctx`).
+- Cada función lleva un JSDoc breve y concreto en español, justo encima, que describe **qué**
+  hace (no el cómo ni el por qué).
+- No escribir comentarios dentro del cuerpo de las funciones; todo va en el JSDoc.
 
 ## Spec-driven development
 
