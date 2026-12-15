@@ -13,6 +13,8 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 const DIRECTION_ORDER = [ 'up', 'left', 'down', 'right' ];
+const PEN_TOP_ROW = 13;
+const PEN_BOTTOM_ROW = 15;
 
 /** Crea una partida nueva; la celda de inicio de Pac-Man arranca sin dot y los fantasmas sin liberar. */
 function createGame() {
@@ -223,12 +225,26 @@ function decideGhost( game, ghost ) {
   ghost.direction = stepToward( grid, ghost.x, ghost.y, ghost.direction, distances );
 }
 
-/** Mueve al fantasma liberado una celda en su direccion actual, decidiendo en cada cruce. */
+/** Rebota verticalmente al fantasma sin liberar entre las filas superior e inferior de la pen. */
+function bounceInPen( ghost ) {
+  if ( aligned( ghost.y ) ) {
+    ghost.y = Math.round( ghost.y );
+    if ( ghost.direction === 'up' && ghost.y <= PEN_TOP_ROW ) ghost.direction = 'down';
+    else if ( ghost.direction === 'down' && ghost.y >= PEN_BOTTOM_ROW ) ghost.direction = 'up';
+  }
+  const delta = DIRECTIONS[ ghost.direction ];
+  ghost.y += delta.y * ghost.speed;
+}
+
+/** Mueve al fantasma un frame: rebota dentro de la pen si no fue liberado o avanza hacia su objetivo. */
 function moveGhost( game, ghost ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  if ( !ghost.released ) return;
+  if ( !ghost.released ) {
+    bounceInPen( ghost );
+    return;
+  }
 
   if ( aligned( ghost.x ) && aligned( ghost.y ) ) {
     ghost.x = Math.round( ghost.x );
