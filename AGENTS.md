@@ -41,6 +41,8 @@ La UI, los comentarios y los nombres de estado están en español: mantenlo así
 - Cada función lleva un JSDoc breve y concreto en español, justo encima, que describe **qué**
   hace (no el cómo ni el por qué).
 - No escribir comentarios dentro del cuerpo de las funciones; todo va en el JSDoc.
+- Mantener las funciones pequeñas, con una sola responsabilidad, aplicando los principios SOLID
+  de forma pragmática (separar en helpers cuando una función hace más de una cosa).
 
 ## Spec-driven development
 
