@@ -259,18 +259,30 @@ function moveGhost( game, ghost ) {
   wrapTunnel( ghost, width );
 }
 
-/** Devuelve a Pac-Man y a los fantasmas a sus posiciones iniciales. */
-function resetPositions( game ) {
-  const pacman = game.pacman;
+/** Devuelve a Pac-Man a su celda inicial mirando a la izquierda. */
+function resetPacman( pacman ) {
   pacman.x = PACMAN_START.x;
   pacman.y = PACMAN_START.y;
   pacman.direction = 'left';
   pacman.nextDirection = null;
+}
+
+/** Devuelve a los fantasmas a la pen, sin liberar y con su tick de salida recalculado. */
+function resetGhosts( game ) {
   game.ghosts.forEach( ( ghost, index ) => {
     ghost.x = GHOST_STARTS[ index ].x;
     ghost.y = GHOST_STARTS[ index ].y;
     ghost.direction = 'up';
+    ghost.released = false;
+    ghost.releaseAt = index * GHOST_RELEASE_INTERVAL;
   } );
+}
+
+/** Reinicia posiciones y salida escalonada tras perder una vida. */
+function resetPositions( game ) {
+  resetPacman( game.pacman );
+  resetGhosts( game );
+  game.ticks = 0;
 }
 
 /** Indica si dos actores ocupan la misma celda. */
