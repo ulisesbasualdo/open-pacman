@@ -14,7 +14,7 @@ const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 const DIRECTION_ORDER = [ 'up', 'left', 'down', 'right' ];
 
-/** Crea una partida nueva; la celda de inicio de Pac-Man arranca sin dot. */
+/** Crea una partida nueva; la celda de inicio de Pac-Man arranca sin dot y los fantasmas sin liberar. */
 function createGame() {
   const grid = MAZE.map( ( row ) => row.slice() );
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
@@ -27,6 +27,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    ticks: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -35,12 +36,16 @@ function createGame() {
       nextDirection: null,
       speed: PACMAN_SPEED,
     },
-    ghosts: GHOST_STARTS.map( ( ghostStart ) => ( {
+    ghosts: GHOST_STARTS.map( ( ghostStart, index ) => ( {
       x: ghostStart.x,
       y: ghostStart.y,
       direction: 'up',
       speed: GHOST_SPEED,
       kind: ghostStart.kind,
+      name: ghostStart.name,
+      color: ghostStart.color,
+      released: false,
+      releaseAt: index * GHOST_RELEASE_INTERVAL,
     } ) ),
   };
 }
@@ -218,10 +223,12 @@ function decideGhost( game, ghost ) {
   ghost.direction = stepToward( grid, ghost.x, ghost.y, ghost.direction, distances );
 }
 
-/** Mueve al fantasma una celda en su direccion actual, decidiendo en cada cruce. */
+/** Mueve al fantasma liberado una celda en su direccion actual, decidiendo en cada cruce. */
 function moveGhost( game, ghost ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
+
+  if ( !ghost.released ) return;
 
   if ( aligned( ghost.x ) && aligned( ghost.y ) ) {
     ghost.x = Math.round( ghost.x );
@@ -255,8 +262,17 @@ function collides( first, second ) {
   return Math.abs( first.x - second.x ) < 0.5 && Math.abs( first.y - second.y ) < 0.5;
 }
 
-/** Avanza un frame de juego: movimiento, colisiones y estado de victoria o derrota. */
+/** Marca como liberados a los fantasmas cuyo tick de salida ya se alcanzo. */
+function releaseGhosts( game ) {
+  for ( const ghost of game.ghosts ) {
+    if ( !ghost.released && game.ticks >= ghost.releaseAt ) ghost.released = true;
+  }
+}
+
+/** Avanza un frame de juego: liberacion, movimiento, colisiones y estado de victoria o derrota. */
 function update( game ) {
+  game.ticks++;
+  releaseGhosts( game );
   movePacman( game );
   game.ghosts.forEach( ( ghost ) => moveGhost( game, ghost ) );
 
