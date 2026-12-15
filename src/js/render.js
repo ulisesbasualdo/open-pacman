@@ -5,6 +5,12 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const PACMAN_ROTATIONS = {
+  right: 0,
+  down: Math.PI / 2,
+  left: Math.PI,
+  up: -Math.PI / 2,
+};
 
 /** Devuelve el centro en pixeles de la celda (x,y). */
 function cellCenter( x, y ) {
@@ -82,11 +88,7 @@ function drawDots( context, grid ) {
 /** Dibuja a Pac-Man con la boca animada y orientada segun su direccion. */
 function drawPacman( context, pacman, frame ) {
   const { centerX, centerY } = cellCenter( pacman.x, pacman.y );
-  let rotation = 0;
-  if ( pacman.direction === 'right' ) rotation = 0;
-  else if ( pacman.direction === 'down' ) rotation = Math.PI / 2;
-  else if ( pacman.direction === 'left' ) rotation = Math.PI;
-  else if ( pacman.direction === 'up' ) rotation = -Math.PI / 2;
+  const rotation = PACMAN_ROTATIONS[ pacman.direction ] ?? 0;
 
   const open = ( Math.sin( frame * 0.3 ) * 0.5 + 0.5 ) * 0.28 + 0.02;
 
