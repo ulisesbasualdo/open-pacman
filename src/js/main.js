@@ -10,17 +10,21 @@ let game = createGame();
 let frame = 0;
 
 const KEY_DIRECTION = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
+  arrowleft: 'left',
+  arrowright: 'right',
+  arrowup: 'up',
+  arrowdown: 'down',
+  a: 'left',
+  d: 'right',
+  w: 'up',
+  s: 'down',
 };
 
 document.addEventListener( 'keydown', ( event ) => {
-  const direction = KEY_DIRECTION[ event.key ];
+  const direction = KEY_DIRECTION[ event.key.toLowerCase() ];
   if ( !direction ) return;
   event.preventDefault();
-  if ( game.state === 'playing' ) game.pacman.nextDir = direction;
+  if ( game.state === 'playing' ) game.pacman.nextDirection = direction;
 } );
 
 /** Muestra el overlay con titulo, clase opcional y boton de accion. */
