@@ -10,17 +10,21 @@ let game = createGame();
 let frame = 0;
 
 const KEY_DIRECTION = {
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  ArrowUp: 'up',
-  ArrowDown: 'down',
+  arrowleft: 'left',
+  arrowright: 'right',
+  arrowup: 'up',
+  arrowdown: 'down',
+  a: 'left',
+  d: 'right',
+  w: 'up',
+  s: 'down',
 };
 
 document.addEventListener( 'keydown', ( event ) => {
-  const direction = KEY_DIRECTION[ event.key ];
+  const direction = KEY_DIRECTION[ event.key.toLowerCase() ];
   if ( !direction ) return;
   event.preventDefault();
-  if ( game.state === 'playing' ) game.pacman.nextDir = direction;
+  if ( game.state === 'playing' ) game.pacman.nextDirection = direction;
 } );
 
 /** Muestra el overlay con titulo, clase opcional y boton de accion. */
@@ -40,6 +44,15 @@ function startGame() {
 }
 
 if ( actionButton ) actionButton.addEventListener( 'click', startGame );
+
+/** Inicia o reinicia la partida con Enter o Espacio cuando no esta en curso. */
+function handleStartKey( event ) {
+  if ( event.key !== 'Enter' && event.key !== ' ' ) return;
+  event.preventDefault();
+  if ( game.state !== 'playing' ) startGame();
+}
+
+document.addEventListener( 'keydown', handleStartKey );
 
 /** Avanza el juego y redibuja en cada frame; muestra overlay al ganar o perder. */
 function loop() {
