@@ -12,6 +12,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const POWER_PELLET_SCORE = 50;
 const DIRECTION_ORDER = [ 'up', 'left', 'down', 'right' ];
 const PEN_TOP_ROW = 13;
 const PEN_BOTTOM_ROW = 15;
@@ -168,12 +169,18 @@ function applyPendingTurn( grid, pacman ) {
   pacman.nextDirection = null;
 }
 
-/** Come el dot de la celda (x,y) y actualiza puntaje y dots restantes. */
+/** Come el dot o el power pellet de la celda (x,y) y actualiza puntaje y dots restantes. */
 function eatAt( game, x, y ) {
-  if ( game.grid[ y ][ x ] !== 2 ) return;
+  const tile = game.grid[ y ][ x ];
+  if ( tile === 2 ) {
+    game.grid[ y ][ x ] = 0;
+    game.score += 10;
+    game.dotsRemaining--;
+    return;
+  }
+  if ( tile !== 4 ) return;
   game.grid[ y ][ x ] = 0;
-  game.score += 10;
-  game.dotsRemaining--;
+  game.score += POWER_PELLET_SCORE;
 }
 
 /** Alinea a Pac-Man, aplica el giro pendiente y come; devuelve false si no puede avanzar. */

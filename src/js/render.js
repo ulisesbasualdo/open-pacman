@@ -85,6 +85,20 @@ function drawDots( context, grid ) {
   }
 }
 
+/** Dibuja los power pellets como circulos mas grandes que los dots. */
+function drawPowerPellets( context, grid ) {
+  context.fillStyle = DOT_COLOR;
+  for ( let y = 0; y < grid.length; y++ ) {
+    for ( let x = 0; x < grid[ 0 ].length; x++ ) {
+      if ( grid[ y ][ x ] !== 4 ) continue;
+      const { centerX, centerY } = cellCenter( x, y );
+      context.beginPath();
+      context.arc( centerX, centerY, 7, 0, Math.PI * 2 );
+      context.fill();
+    }
+  }
+}
+
 /** Dibuja a Pac-Man con la boca animada y orientada segun su direccion. */
 function drawPacman( context, pacman, frame ) {
   const { centerX, centerY } = cellCenter( pacman.x, pacman.y );
@@ -158,6 +172,7 @@ function draw( context, game, frame ) {
   drawWalls( context, grid );
   drawDoor( context, grid );
   drawDots( context, grid );
+  drawPowerPellets( context, grid );
   drawPacman( context, game.pacman, frame );
   game.ghosts.forEach( ( ghost ) => drawGhost( context, ghost ) );
   drawHUD( context, game, width );
